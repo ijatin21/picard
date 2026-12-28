@@ -956,3 +956,44 @@ class ReviewPageTest(PicardTestCase):
         self.assertNotIn('<script>alert(1)</script>', html)
         self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;', html)
         self.assertIn('&lt;b&gt;&amp;&lt;/b&gt;', html)
+        self.assertIn('<span class="artist-chip">A&lt;b&gt;</span>', html)
+        self.assertIn('<span class="join-phrase">&lt;b&gt;&amp;&lt;/b&gt;</span>', html)
+
+    def test_release_review_page_shows_mbid_badges_only_when_linked(self):
+        cluster = self._make_cluster()
+        cluster.files[0].metadata['musicbrainz_artistid'] = [ARTIST_ID_A, ARTIST_ID_B]
+        token = _generate_token({'cluster': hash(cluster)})
+
+        split_html = serve_form(token, options=SeedingOptions(split_artists=True))
+        self.assertIn(f'<span class="linked-badge" title="{ARTIST_ID_A}">MBID</span>', split_html)
+        self.assertIn(f'<span class="linked-badge" title="{ARTIST_ID_B}">MBID</span>', split_html)
+
+        unsplit_html = serve_form(token, options=SeedingOptions(split_artists=False))
+        self.assertNotIn('class="linked-badge"', unsplit_html)
+
+    def test_recording_review_page_shows_single_artist_mbid_badge(self):
+        file = MagicMock()
+        file.filename = '/some/file'
+        file.metadata = Metadata(
+            {
+                'title': 'Solo Song',
+                'artist': 'The Artist',
+                'musicbrainz_artistid': ARTIST_ID_A,
+            }
+        )
+        file.metadata.length = 102000
+        self.tagger.files = {file.filename: file}
+        token = _generate_token({'file': file.filename})
+        html = serve_form(token)
+
+        self.assertIn(f'<span class="linked-badge" title="{ARTIST_ID_A}">MBID</span>', html)
+
+    def test_review_page_includes_stale_submit_and_pageshow_guards(self):
+        cluster = self._make_cluster()
+        token = _generate_token({'cluster': hash(cluster)})
+        html = serve_form(token)
+
+        self.assertIn("overrideJoin.addEventListener('input', markStale)", html)
+        self.assertIn("joinInput.addEventListener('input', markStale)", html)
+        self.assertIn("window.addEventListener('pageshow'", html)
+        self.assertIn('form.reset();', html)

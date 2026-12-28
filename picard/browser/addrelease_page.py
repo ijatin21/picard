@@ -1,7 +1,6 @@
 # Picard, the next-generation MusicBrainz tagger
 #
-# Copyright (C) 2026 Philipp Wolfer
-# Copyright (C) 2026 Laurent Monin
+# Copyright (C) 2026 Jatin Sharma
 #
 # This program is free software; you can redistribute it and/or
 # modify it under the terms of the GNU General Public License
@@ -177,6 +176,17 @@ h1 {{
   background: #f4ebf6;
   border: 1px solid #e0c8e5;
 }}
+.linked-badge {{
+  display: inline-block;
+  margin-left: 0.2rem;
+  padding: 0.02rem 0.3rem;
+  border-radius: 3px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: {colors.ok};
+  background: #ede0f0;
+  vertical-align: middle;
+}}
 .join-phrase {{
   white-space: pre;
   color: {colors.hint};
@@ -227,6 +237,13 @@ table.tracks td.len {{
 }}
 .submit-btn:hover {{
   background: #5e1569;
+}}
+.submit-btn:disabled {{
+  opacity: 0.5;
+  cursor: not-allowed;
+}}
+.submit-btn:disabled:hover {{
+  background: {colors.ok};
 }}
 </style>
 </head>
@@ -295,10 +312,23 @@ table.tracks td.len {{
   var dateTag = document.getElementById('date_tag');
   var overrideJoin = document.getElementById('override_join_phrase');
   var joinInput = document.getElementById('join_phrase');
+  var submitBtn = document.querySelector('.submit-btn');
 
   function submitOptions() {{
     form.submit();
   }}
+
+  function markStale() {{
+    if (submitBtn) submitBtn.disabled = true;
+  }}
+
+  if (overrideJoin) overrideJoin.addEventListener('input', markStale);
+  if (joinInput) joinInput.addEventListener('input', markStale);
+  window.addEventListener('pageshow', function () {{
+    form.reset();
+    if (overrideJoin && joinInput) joinInput.disabled = !overrideJoin.checked;
+    if (submitBtn) submitBtn.disabled = false;
+  }});
 
   if (split) split.addEventListener('change', submitOptions);
   if (artistTag) artistTag.addEventListener('change', submitOptions);
@@ -328,13 +358,18 @@ def _render_select_options(choices: list[tuple[str, str]], selected: str) -> str
     return ''.join(parts)
 
 
-def _format_artist_credit(data: Mapping[str, str], prefix: str) -> str:
+def _format_artist_credit(data: Mapping[str, str], prefix: str, single_mbid: str = '') -> str:
     parts = []
     i = 0
     while f'{prefix}.names.{i}.name' in data:
         name = data[f'{prefix}.names.{i}.name']
+        mbid = data.get(f'{prefix}.names.{i}.mbid', '')
+        if not mbid and i == 0 and single_mbid and f'{prefix}.names.1.name' not in data:
+            mbid = single_mbid
         if name:
             parts.append(f'<span class="artist-chip">{escape(name)}</span>')
+            if mbid:
+                parts.append(f'<span class="linked-badge" title="{escape(mbid)}">{escape(_("MBID"))}</span>')
         join_phrase = data.get(f'{prefix}.names.{i}.join_phrase', '')
         if join_phrase:
             parts.append(f'<span class="join-phrase">{escape(join_phrase)}</span>')
@@ -443,7 +478,11 @@ def _render_release_preview(data: Mapping[str, str]) -> str:
 def _render_recording_preview(data: Mapping[str, str]) -> str:
     meta_rows = [
         (_("Title"), data.get('edit-recording.name', ''), False),
-        (_("Artist"), _format_artist_credit(data, 'edit-recording.artist_credit'), True),
+        (
+            _("Artist"),
+            _format_artist_credit(data, 'edit-recording.artist_credit', single_mbid=data.get('artist', '')),
+            True,
+        ),
         (_("Length"), data.get('edit-recording.length', ''), False),
     ]
     return _render_meta_rows(meta_rows)
