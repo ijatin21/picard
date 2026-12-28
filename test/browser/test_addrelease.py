@@ -451,7 +451,8 @@ class ServeFormTest(PicardTestCase):
 
     def _validate_form(self, form, expected_fields=None):
         self.assertTrue(form.startswith('<!doctype html>'))
-        self.assertIn('<script>document.forms[0].submit()</script>', form)
+        self.assertIn('id="seeding-options-form"', form)
+        self.assertNotIn('document.forms[0].submit()', form)
         if expected_fields:
             for name, value in expected_fields.items():
                 self.assertIn(_form_input_template.format(name=escape(name), value=escape(value)), form)
@@ -828,3 +829,130 @@ class SeedingDataOptionsTest(PicardTestCase):
         self.assertEqual(recording_data['edit-recording.artist_credit.names.0.name'], 'Artist A feat. Artist B')
         self.assertEqual(recording_data['artist'], ARTIST_ID_A)
         self.assertEqual(recording_data['edit-recording.length'], '1:42')
+
+
+@unittest.skipIf(jwt is None, "PyJWT not available")
+class ReviewPageTest(PicardTestCase):
+    def setUp(self):
+        super().setUp()
+        self.patch_tagger_instance('picard.browser.addrelease')
+        self.tagger.browser_integration = MagicMock()
+        self.tagger.browser_integration.port = 8000
+        self.tagger.clusters = []
+        self.tagger.files = {}
+        self.set_config_values(
+            {
+                'server_host': 'musicbrainz.org',
+                'use_server_for_submission': False,
+            }
+        )
+
+    def _make_cluster(self):
+        cluster = MagicMock()
+        file1 = MagicMock()
+        file1.discnumber = 1
+        file1.tracknumber = 1
+        file1.metadata = Metadata(
+            {
+                'tracknumber': '1',
+                'title': 'Track One',
+                'artist': 'Alice feat. Bob',
+                'artists': ['Alice', 'Bob'],
+                'releasedate': '2024-05-10',
+                'date': '2020-01-02',
+                'releasecountry': 'GB',
+                'language': 'eng',
+                'barcode': '1234567890123',
+                'label': 'Acme Records',
+                'catalognumber': 'ACME-01',
+                'media': 'CD',
+                'discsubtitle': 'Main Disc',
+            }
+        )
+        file1.metadata.length = 185000
+        cluster.files = [file1]
+        cluster.metadata = Metadata({'album': 'My Album', 'albumartist': 'Album Artist'})
+        self.tagger.clusters.append(cluster)
+        return cluster
+
+    def test_release_review_page_renders_options_and_preview(self):
+        cluster = self._make_cluster()
+        token = _generate_token({'cluster': hash(cluster)})
+        html = serve_form(token)
+
+        self.assertNotIn('document.forms[0].submit()', html)
+        self.assertIn(f'<input type="hidden" name="token" value="{escape(token)}">', html)
+        self.assertIn(f'href="/add?token={escape(token)}"', html)
+        self.assertIn('id="split_artists" name="split_artists" value="1" checked', html)
+        self.assertIn('id="join_phrase" name="join_phrase" value=""', html)
+        self.assertIn('disabled', html)
+        self.assertIn('id="date_tag"', html)
+        self.assertIn('My Album', html)
+        self.assertIn('2024-05-10 (GB)', html)
+        self.assertIn('Acme Records (ACME-01)', html)
+        self.assertIn('1234567890123', html)
+        self.assertIn('Medium 1 — CD · Main Disc', html)
+        self.assertIn('<span class="artist-chip">Alice</span>', html)
+        self.assertIn('<span class="join-phrase"> feat. </span>', html)
+        self.assertIn('<span class="artist-chip">Bob</span>', html)
+        self.assertIn('3:05', html)
+
+    def test_release_review_page_reflects_custom_options(self):
+        cluster = self._make_cluster()
+        token = _generate_token({'cluster': hash(cluster)})
+        options = SeedingOptions(
+            split_artists=False,
+            artist_tag='artist',
+            join_phrase=' / ',
+            date_tag='date',
+        )
+        html = serve_form(token, options=options)
+
+        self.assertNotIn('id="split_artists" name="split_artists" value="1" checked', html)
+        self.assertIn('<option value="artist" selected>', html)
+        self.assertIn('<option value="date" selected>', html)
+        self.assertIn('id="override_join_phrase" checked', html)
+        self.assertIn('id="join_phrase" name="join_phrase" value=" / "', html)
+        self.assertIn('2020-01-02 (GB)', html)
+        self.assertIn('<span class="artist-chip">Alice feat. Bob</span>', html)
+
+    def test_empty_join_phrase_keeps_override_enabled(self):
+        cluster = self._make_cluster()
+        token = _generate_token({'cluster': hash(cluster)})
+        html = serve_form(token, options=SeedingOptions(join_phrase=''))
+
+        self.assertIn('id="override_join_phrase" checked', html)
+        self.assertNotIn('name="join_phrase" value="" placeholder="e.g. &#x27; &amp; &#x27; or empty" disabled', html)
+        self.assertNotIn('<span class="join-phrase">', html)
+
+    def test_recording_review_page_omits_date_tag_control(self):
+        file = MagicMock()
+        file.filename = '/some/file'
+        file.metadata = Metadata({'title': 'Solo Song', 'artist': 'The Artist'})
+        file.metadata.length = 102000
+        self.tagger.files = {file.filename: file}
+        token = _generate_token({'file': file.filename})
+        html = serve_form(token)
+
+        self.assertNotIn('id="date_tag"', html)
+        self.assertIn('Solo Song', html)
+        self.assertIn('<span class="artist-chip">The Artist</span>', html)
+        self.assertIn('1:42', html)
+
+    def test_review_page_escapes_html_in_metadata_and_join_phrase(self):
+        file = MagicMock()
+        file.filename = '/some/file'
+        file.metadata = Metadata(
+            {
+                'title': '<script>alert(1)</script>',
+                'artist': ['A<b>', 'C&D'],
+            }
+        )
+        file.metadata.length = 60000
+        self.tagger.files = {file.filename: file}
+        token = _generate_token({'file': file.filename})
+        html = serve_form(token, options=SeedingOptions(join_phrase='<b>&</b>'))
+
+        self.assertNotIn('<script>alert(1)</script>', html)
+        self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;', html)
+        self.assertIn('&lt;b&gt;&amp;&lt;/b&gt;', html)

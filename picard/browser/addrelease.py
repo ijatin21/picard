@@ -35,6 +35,7 @@ from picard import (
     log,
     tagger_instance,
 )
+from picard.browser.addrelease_page import render_review_page
 from picard.const import BROWSER_INTEGRATION_LOCALHOST
 from picard.const.language_names import LANGUAGE_NAMES
 from picard.i18n import gettext as _
@@ -64,21 +65,6 @@ ARTIST_TAG_CHOICES: tuple[ArtistTagChoice, ...] = ('auto', 'artists', 'artist')
 DATE_TAG_CHOICES: tuple[DateTagChoice, ...] = ('auto', 'releasedate', 'date')
 
 _ChoiceT = TypeVar('_ChoiceT', bound=str)
-
-_form_template = '''<!doctype html>
-<meta charset="UTF-8">
-<html>
-<head>
-    <title>{title}</title>
-</head>
-<body>
-    <form action="{action}" method="{method}">
-        {form_data}
-        <input type="submit" value="{submit_label}">
-    </form>
-    <script>document.forms[0].submit()</script>
-</body>
-'''
 
 _form_input_template = '<input type="hidden" name="{name}" value="{value}" >'
 
@@ -179,15 +165,15 @@ def serve_form(token, options: SeedingOptions = DEFAULT_SEEDING_OPTIONS):
             cluster = _find_cluster(tagger, payload['cluster'])
             if not cluster:
                 raise NotFoundError("Cluster not found")
-            return _get_cluster_form(cluster, tport, options=options)
+            return _get_cluster_form(cluster, tport, token=token, options=options)
         elif 'file' in payload:
             file = _find_file(tagger, payload['file'])
             if not file:
                 raise NotFoundError("File not found")
             if payload.get('as_release', False):
-                return _get_file_as_release_form(file, tport, options=options)
+                return _get_file_as_release_form(file, tport, token=token, options=options)
             else:
-                return _get_file_as_recording_form(file, tport, options=options)
+                return _get_file_as_recording_form(file, tport, token=token, options=options)
         else:
             raise InvalidTokenError
     except jwt.exceptions.InvalidTokenError as e:
@@ -220,27 +206,33 @@ def _find_file(tagger, path):
     return tagger.files.get(path, None)
 
 
-def _get_cluster_form(cluster, tport, options: SeedingOptions = DEFAULT_SEEDING_OPTIONS):
+def _get_cluster_form(cluster, tport, token: str = '', options: SeedingOptions = DEFAULT_SEEDING_OPTIONS):
     return _get_form(
         _("Add cluster as release"),
         '/release/add',
         _("Add cluster as release…"),
         _get_cluster_data(cluster, options=options),
         {'tport': tport},
+        token=token,
+        options=options,
+        is_release=True,
     )
 
 
-def _get_file_as_release_form(file, tport, options: SeedingOptions = DEFAULT_SEEDING_OPTIONS):
+def _get_file_as_release_form(file, tport, token: str = '', options: SeedingOptions = DEFAULT_SEEDING_OPTIONS):
     return _get_form(
         _("Add file as release"),
         '/release/add',
         _("Add file as release…"),
         _get_file_as_release_data(file, options=options),
         {'tport': tport},
+        token=token,
+        options=options,
+        is_release=True,
     )
 
 
-def _get_file_as_recording_form(file, tport, options: SeedingOptions = DEFAULT_SEEDING_OPTIONS):
+def _get_file_as_recording_form(file, tport, token: str = '', options: SeedingOptions = DEFAULT_SEEDING_OPTIONS):
     data = _get_file_as_recording_data(file, options=options)
     return _get_form(
         _("Add file as recording"),
@@ -250,6 +242,9 @@ def _get_file_as_recording_form(file, tport, options: SeedingOptions = DEFAULT_S
         {'tport': tport},
         # The artist MBID is only read from the query string (MBS-14038)
         method='get' if 'artist' in data else 'post',
+        token=token,
+        options=options,
+        is_release=False,
     )
 
 
@@ -479,17 +474,31 @@ def _add_track_data(data, files, options: SeedingOptions = DEFAULT_SEEDING_OPTIO
         data['language'] = next(iter(languages))
 
 
-def _get_form(title, action, label, form_data, query_args=None, method='post'):
+def _get_form(
+    title,
+    action,
+    label,
+    form_data,
+    query_args=None,
+    method='post',
+    token: str = '',
+    options: SeedingOptions = DEFAULT_SEEDING_OPTIONS,
+    is_release: bool = True,
+):
     if method == 'get' and query_args:
         # A GET form replaces the query string of its action with the form data
         form_data = {**{name: str(value) for name, value in query_args.items()}, **form_data}
         query_args = None
-    return _form_template.format(
-        title=escape(title),
-        submit_label=escape(label),
-        action=escape(build_submission_url(action, query_args)),
+    return render_review_page(
+        title=title,
+        action=build_submission_url(action, query_args),
         method=method,
-        form_data=_format_form_data(form_data),
+        submit_label=label,
+        form_data=form_data,
+        form_inputs_html=_format_form_data(form_data),
+        token=token,
+        options=options,
+        is_release=is_release,
     )
 
 
