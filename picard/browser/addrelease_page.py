@@ -21,6 +21,7 @@
 from collections.abc import Mapping
 from html import escape
 from typing import TYPE_CHECKING
+from urllib.parse import urlencode
 
 from picard import PICARD_APP_NAME
 from picard.browser.auth_responses import (
@@ -107,6 +108,12 @@ h1 {{
   font-size: 0.9rem;
   background: {colors.surface};
   color: {colors.text};
+}}
+.field .hint {{
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.78rem;
+  color: {colors.hint};
 }}
 .checkbox-row {{
   display: flex;
@@ -263,7 +270,8 @@ table.tracks td.len {{
         </div>
         <div class="field">
           <label for="join_phrase">{join_phrase_label}</label>
-          <input type="text" id="join_phrase" name="join_phrase" value="{join_phrase_value}" placeholder="{join_phrase_placeholder}">
+          <input type="text" id="join_phrase" name="join_phrase" value="{join_phrase_value}" placeholder="{join_phrase_placeholder}" aria-describedby="join_phrase_hint">
+          <span id="join_phrase_hint" class="hint">{join_phrase_hint}</span>
         </div>
         {date_tag_field}
       </div>
@@ -282,6 +290,17 @@ table.tracks td.len {{
     {preview_html}
   </section>
 </main>
+<script>
+(function () {{
+  var joinMode = document.getElementById('join_mode');
+  var joinInput = document.getElementById('join_phrase');
+  if (joinMode && joinInput) {{
+    joinInput.addEventListener('input', function () {{
+      joinMode.value = 'custom';
+    }});
+  }}
+}})();
+</script>
 </body>
 </html>
 '''
@@ -444,7 +463,12 @@ def render_review_page(
         ('custom', _("Custom")),
     ]
     date_tag_field = ''
-    reset_query = f'token={token}&split_artists=1&artist_tag=auto&join_mode=credit'
+    reset_params = {
+        'token': token,
+        'split_artists': '1',
+        'artist_tag': 'auto',
+        'join_mode': 'credit',
+    }
     if is_release:
         date_tag_choices = [
             ('auto', _("Auto (%s, then %s)") % ('releasedate', 'date')),
@@ -459,7 +483,8 @@ def render_review_page(
             '</select>'
             '</div>'
         )
-        reset_query = f'{reset_query}&date_tag=auto'
+        reset_params['date_tag'] = 'auto'
+    reset_query = urlencode(reset_params)
 
     join_mode = 'custom' if options.join_phrase is not None else 'credit'
     preview_html = _render_release_preview(form_data) if is_release else _render_recording_preview(form_data)
@@ -484,6 +509,7 @@ def render_review_page(
         join_phrase_label=escape(_("Custom join phrase")),
         join_phrase_value=escape(options.join_phrase or ''),
         join_phrase_placeholder=escape(_("e.g. ' & ' or empty")),
+        join_phrase_hint=escape(_("Used only when Custom is selected.")),
         date_tag_field=date_tag_field,
         update_label=escape(_("Update preview")),
         reset_url=escape(f'/add?{reset_query}'),
