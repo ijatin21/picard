@@ -152,7 +152,7 @@ class ServeFormTest(PicardTestCase):
         )
         self.tagger.clusters.append(cluster)
         token = _generate_token({'cluster': hash(cluster)})
-        form = serve_form(token)
+        form = serve_form(token, submit=True)
         self._validate_form(
             form,
             expected_fields={
@@ -182,7 +182,7 @@ class ServeFormTest(PicardTestCase):
         file.metadata.length = 102000
         self.tagger.files = {file.filename: file}
         token = _generate_token({'file': file.filename})
-        form = serve_form(token)
+        form = serve_form(token, submit=True)
         self._validate_form(
             form,
             expected_fields={
@@ -203,7 +203,7 @@ class ServeFormTest(PicardTestCase):
         )
         self.tagger.files = {file.filename: file}
         token = _generate_token({'file': file.filename, 'as_release': True})
-        form = serve_form(token)
+        form = serve_form(token, submit=True)
         self._validate_form(
             form,
             expected_fields={
@@ -234,7 +234,7 @@ class ServeFormTest(PicardTestCase):
         )
         self.tagger.clusters.append(cluster)
         token = _generate_token({'cluster': hash(cluster)})
-        form = serve_form(token)
+        form = serve_form(token, submit=True)
         self._validate_form(
             form,
             expected_fields={
@@ -265,7 +265,7 @@ class ServeFormTest(PicardTestCase):
         file.metadata.length = 102000
         self.tagger.files = {file.filename: file}
         token = _generate_token({'file': file.filename})
-        form = serve_form(token)
+        form = serve_form(token, submit=True)
         self._validate_form(
             form,
             expected_fields={
@@ -287,7 +287,7 @@ class ServeFormTest(PicardTestCase):
         )
         self.tagger.files = {file.filename: file}
         token = _generate_token({'file': file.filename, 'as_release': True})
-        form = serve_form(token)
+        form = serve_form(token, submit=True)
         self._validate_form(
             form,
             expected_fields={
@@ -310,7 +310,7 @@ class ServeFormTest(PicardTestCase):
         )
         self.tagger.files = {file.filename: file}
         token = _generate_token({'file': file.filename, 'as_release': True})
-        form = serve_form(token)
+        form = serve_form(token, submit=True)
         self._validate_form(
             form,
             expected_fields={
@@ -343,7 +343,7 @@ class ServeFormTest(PicardTestCase):
         )
         self.tagger.clusters.append(cluster)
         token = _generate_token({'cluster': hash(cluster)})
-        form = serve_form(token)
+        form = serve_form(token, submit=True)
         self._validate_form(
             form,
             expected_fields={
@@ -372,7 +372,7 @@ class ServeFormTest(PicardTestCase):
         file.metadata.length = 102000
         self.tagger.files = {file.filename: file}
         token = _generate_token({'file': file.filename})
-        form = serve_form(token)
+        form = serve_form(token, submit=True)
         # The recording form reads the artist MBID from the query string only
         self.assertIn('<form action="https://musicbrainz.org/recording/create" method="get">', form)
         self._validate_form(
@@ -401,7 +401,7 @@ class ServeFormTest(PicardTestCase):
         file.metadata.length = 102000
         self.tagger.files = {file.filename: file}
         token = _generate_token({'file': file.filename})
-        form = serve_form(token)
+        form = serve_form(token, submit=True)
         self.assertIn('method="post"', form)
         self.assertNotIn('name="artist"', form)
         self.assertNotIn(ARTIST_ID_A, form)
@@ -431,28 +431,27 @@ class ServeFormTest(PicardTestCase):
 
     def test_cluster_language(self):
         cluster = self._make_cluster('eng', 'ENG')
-        form = serve_form(_generate_token({'cluster': hash(cluster)}))
+        form = serve_form(_generate_token({'cluster': hash(cluster)}), submit=True)
         self._validate_form(form, expected_fields={'language': 'eng'})
 
     def test_cluster_conflicting_languages(self):
         cluster = self._make_cluster('eng', 'jpn')
-        form = serve_form(_generate_token({'cluster': hash(cluster)}))
+        form = serve_form(_generate_token({'cluster': hash(cluster)}), submit=True)
         self.assertNotIn('name="language"', form)
 
     def test_file_as_release_language(self):
         file = self._make_file('jpn')
-        form = serve_form(_generate_token({'file': file.filename, 'as_release': True}))
+        form = serve_form(_generate_token({'file': file.filename, 'as_release': True}), submit=True)
         self._validate_form(form, expected_fields={'language': 'jpn'})
 
     def test_file_as_recording_omits_language(self):
         file = self._make_file('eng', length=102000)
-        form = serve_form(_generate_token({'file': file.filename}))
+        form = serve_form(_generate_token({'file': file.filename}), submit=True)
         self.assertNotIn('name="language"', form)
 
     def _validate_form(self, form, expected_fields=None):
         self.assertTrue(form.startswith('<!doctype html>'))
-        self.assertIn('id="seeding-options-form"', form)
-        self.assertNotIn('document.forms[0].submit()', form)
+        self.assertIn('<script>document.forms[0].submit()</script>', form)
         if expected_fields:
             for name, value in expected_fields.items():
                 self.assertIn(_form_input_template.format(name=escape(name), value=escape(value)), form)
@@ -626,6 +625,7 @@ class SeedingOptionsTest(PicardTestCase):
         options = SeedingOptions.from_query_args(
             {
                 'split_artists': ['0'],
+                'join_mode': ['custom'],
                 'join_phrase': [' & '],
                 'artist_tag': ['artists'],
                 'date_tag': ['date'],
@@ -649,19 +649,33 @@ class SeedingOptionsTest(PicardTestCase):
         )
         self.assertTrue(options.split_artists)
 
-    def test_from_query_args_empty_join_phrase_preserved(self):
-        options = SeedingOptions.from_query_args({'join_phrase': ['']})
+    def test_from_query_args_empty_join_phrase_preserved_in_custom_mode(self):
+        options = SeedingOptions.from_query_args({'join_mode': ['custom'], 'join_phrase': ['']})
         self.assertEqual(options.join_phrase, '')
+
+    def test_from_query_args_join_phrase_ignored_without_custom_mode(self):
+        self.assertIsNone(SeedingOptions.from_query_args({'join_phrase': [' / ']}).join_phrase)
+        self.assertIsNone(SeedingOptions.from_query_args({'join_mode': ['credit'], 'join_phrase': [' / ']}).join_phrase)
 
     def test_from_query_args_invalid_values_fall_back_to_defaults(self):
         options = SeedingOptions.from_query_args(
             {
                 'split_artists': ['maybe'],
+                'join_mode': ['invalid'],
                 'artist_tag': ['unknown'],
                 'date_tag': ['invalid'],
             }
         )
         self.assertEqual(options, SeedingOptions())
+
+    def test_to_dict_and_from_dict_roundtrip_and_fallback(self):
+        options = SeedingOptions(split_artists=False, join_phrase=' / ', artist_tag='artists', date_tag='date')
+        self.assertEqual(SeedingOptions.from_dict(options.to_dict()), options)
+        self.assertEqual(SeedingOptions.from_dict(None), SeedingOptions())
+        self.assertEqual(
+            SeedingOptions.from_dict({'split_artists': 'bad', 'join_phrase': 123, 'artist_tag': 'x', 'date_tag': 'y'}),
+            SeedingOptions(),
+        )
 
 
 class SeedingDataOptionsTest(PicardTestCase):
@@ -881,11 +895,17 @@ class ReviewPageTest(PicardTestCase):
         html = serve_form(token)
 
         self.assertNotIn('document.forms[0].submit()', html)
+        self.assertIn('<form id="seeding-options-form" action="/add" method="get">', html)
         self.assertIn(f'<input type="hidden" name="token" value="{escape(token)}">', html)
-        self.assertIn(f'href="/add?token={escape(token)}"', html)
+        self.assertIn(
+            f'href="/add?token={escape(token)}&amp;split_artists=1&amp;artist_tag=auto&amp;join_mode=credit&amp;date_tag=auto"',
+            html,
+        )
         self.assertIn('id="split_artists" name="split_artists" value="1" checked', html)
+        self.assertIn('<option value="credit" selected>', html)
         self.assertIn('id="join_phrase" name="join_phrase" value=""', html)
-        self.assertIn('disabled', html)
+        self.assertNotIn('disabled', html)
+        self.assertIn('<button type="submit" name="submit" value="1" class="submit-btn">', html)
         self.assertIn('id="date_tag"', html)
         self.assertIn('My Album', html)
         self.assertIn('2024-05-10 (GB)', html)
@@ -911,18 +931,18 @@ class ReviewPageTest(PicardTestCase):
         self.assertNotIn('id="split_artists" name="split_artists" value="1" checked', html)
         self.assertIn('<option value="artist" selected>', html)
         self.assertIn('<option value="date" selected>', html)
-        self.assertIn('id="override_join_phrase" checked', html)
+        self.assertIn('<option value="custom" selected>', html)
         self.assertIn('id="join_phrase" name="join_phrase" value=" / "', html)
         self.assertIn('2020-01-02 (GB)', html)
         self.assertIn('<span class="artist-chip">Alice feat. Bob</span>', html)
 
-    def test_empty_join_phrase_keeps_override_enabled(self):
+    def test_empty_join_phrase_selects_custom_mode(self):
         cluster = self._make_cluster()
         token = _generate_token({'cluster': hash(cluster)})
         html = serve_form(token, options=SeedingOptions(join_phrase=''))
 
-        self.assertIn('id="override_join_phrase" checked', html)
-        self.assertNotIn('name="join_phrase" value="" placeholder="e.g. &#x27; &amp; &#x27; or empty" disabled', html)
+        self.assertIn('<option value="custom" selected>', html)
+        self.assertNotIn('disabled', html)
         self.assertNotIn('<span class="join-phrase">', html)
 
     def test_recording_review_page_omits_date_tag_control(self):
@@ -938,6 +958,66 @@ class ReviewPageTest(PicardTestCase):
         self.assertIn('Solo Song', html)
         self.assertIn('<span class="artist-chip">The Artist</span>', html)
         self.assertIn('1:42', html)
+
+    def test_submit_returns_auto_submitting_form_matching_options(self):
+        cluster = self._make_cluster()
+        token = _generate_token({'cluster': hash(cluster)})
+        options = SeedingOptions(split_artists=False, artist_tag='artist', join_phrase=' / ', date_tag='date')
+        html = serve_form(token, options=options, submit=True)
+
+        self.assertIn('<script>document.forms[0].submit()</script>', html)
+        self.assertIn('<form action="https://musicbrainz.org/release/add?tport=8000" method="post">', html)
+        self.assertIn(
+            _form_input_template.format(
+                name='mediums.0.track.0.artist_credit.names.0.name',
+                value='Alice feat. Bob',
+            ),
+            html,
+        )
+        self.assertIn(_form_input_template.format(name='events.0.date.year', value='2020'), html)
+        self.assertNotIn('id="seeding-options-form"', html)
+
+    def test_submit_persists_options_separately_for_release_and_recording(self):
+        cluster = self._make_cluster()
+        release_token = _generate_token({'cluster': hash(cluster)})
+        file = MagicMock()
+        file.filename = '/some/file'
+        file.metadata = Metadata({'title': 'Solo Song', 'artist': 'Alice feat. Bob', 'artists': ['Alice', 'Bob']})
+        file.metadata.length = 102000
+        self.tagger.files = {file.filename: file}
+        recording_token = _generate_token({'file': file.filename})
+
+        release_opts = SeedingOptions(split_artists=False, artist_tag='artists', join_phrase=' / ', date_tag='date')
+        recording_opts = SeedingOptions(split_artists=True, artist_tag='artist', join_phrase=' & ')
+
+        serve_form(release_token, options=release_opts, submit=True)
+        next_release_html = serve_form(release_token)
+        self.assertNotIn('id="split_artists" name="split_artists" value="1" checked', next_release_html)
+        self.assertIn('<option value="artists" selected>', next_release_html)
+        self.assertIn('<option value="custom" selected>', next_release_html)
+        self.assertIn('value=" / "', next_release_html)
+        self.assertIn('<option value="date" selected>', next_release_html)
+
+        serve_form(recording_token, options=recording_opts, submit=True)
+        next_recording_html = serve_form(recording_token)
+        self.assertIn('id="split_artists" name="split_artists" value="1" checked', next_recording_html)
+        self.assertIn('<option value="artist" selected>', next_recording_html)
+        self.assertIn('value=" &amp; "', next_recording_html)
+
+        # Release stored options remain unaffected by recording submission
+        still_release_html = serve_form(release_token)
+        self.assertNotIn('id="split_artists" name="split_artists" value="1" checked', still_release_html)
+        self.assertIn('<option value="date" selected>', still_release_html)
+
+    def test_review_page_uses_locale_bcp47_for_html_lang(self):
+        cluster = self._make_cluster()
+        token = _generate_token({'cluster': hash(cluster)})
+
+        with patch('picard.browser.auth_responses.get_locale_bcp47', return_value='fr-FR'):
+            self.assertIn('<html lang="fr-FR">', serve_form(token))
+
+        with patch('picard.browser.auth_responses.get_locale_bcp47', return_value=''):
+            self.assertIn('<html lang="en">', serve_form(token))
 
     def test_review_page_escapes_html_in_metadata_and_join_phrase(self):
         file = MagicMock()
@@ -987,13 +1067,3 @@ class ReviewPageTest(PicardTestCase):
         html = serve_form(token)
 
         self.assertIn(f'<span class="linked-badge" title="{ARTIST_ID_A}">MBID</span>', html)
-
-    def test_review_page_includes_stale_submit_and_pageshow_guards(self):
-        cluster = self._make_cluster()
-        token = _generate_token({'cluster': hash(cluster)})
-        html = serve_form(token)
-
-        self.assertIn("overrideJoin.addEventListener('input', markStale)", html)
-        self.assertIn("joinInput.addEventListener('input', markStale)", html)
-        self.assertIn("window.addEventListener('pageshow'", html)
-        self.assertIn('form.reset();', html)

@@ -25,6 +25,8 @@ from typing import TYPE_CHECKING
 from picard import PICARD_APP_NAME
 from picard.browser.auth_responses import (
     COLORS,
+    base_css,
+    html_lang,
     logo_svg,
 )
 from picard.i18n import gettext as _
@@ -36,21 +38,16 @@ if TYPE_CHECKING:
 
 
 _PAGE_TEMPLATE = '''<!doctype html>
-<html lang="en">
+<html lang="{lang}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/favicon.ico">
 <title>{page_title}</title>
 <style>
-* {{ box-sizing: border-box; }}
+{base_css}
 body {{
-  margin: 0;
   padding: 1.5rem 1rem 3rem;
-  background: {colors.background};
-  color: {colors.text};
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
 }}
 .container {{
   max-width: 52rem;
@@ -63,7 +60,6 @@ header {{
   margin-bottom: 1.25rem;
 }}
 .logo {{
-  display: block;
   width: 44px;
   height: 44px;
   flex-shrink: 0;
@@ -79,8 +75,8 @@ h1 {{
   font-size: 0.9rem;
 }}
 .panel {{
-  background: #ffffff;
-  border: 1px solid #e4dec0;
+  background: {colors.surface};
+  border: 1px solid {colors.border};
   border-radius: 8px;
   padding: 1.1rem 1.25rem;
   margin-bottom: 1.1rem;
@@ -106,15 +102,11 @@ h1 {{
 .field input[type="text"] {{
   width: 100%;
   padding: 0.4rem 0.55rem;
-  border: 1px solid #cfc9ad;
+  border: 1px solid {colors.border_strong};
   border-radius: 5px;
   font-size: 0.9rem;
-  background: #ffffff;
+  background: {colors.surface};
   color: {colors.text};
-}}
-.field input[type="text"]:disabled {{
-  background: #f4f2e8;
-  color: {colors.hint};
 }}
 .checkbox-row {{
   display: flex;
@@ -124,32 +116,31 @@ h1 {{
   font-weight: 600;
   padding-bottom: 0.35rem;
 }}
-.inline-check {{
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.85rem;
-  font-weight: 600;
-  margin-bottom: 0.3rem;
-}}
 .options-actions {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  margin-top: 0.95rem;
+}}
+.secondary-actions {{
   display: flex;
   align-items: center;
   gap: 0.85rem;
-  margin-top: 0.95rem;
 }}
 .btn-secondary {{
   padding: 0.4rem 0.85rem;
   border: 1px solid {colors.ok};
   border-radius: 5px;
-  background: #ffffff;
+  background: {colors.surface};
   color: {colors.ok};
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
 }}
 .btn-secondary:hover {{
-  background: #f7eef9;
+  background: {colors.accent_hover_bg};
 }}
 .reset-link {{
   font-size: 0.86rem;
@@ -173,8 +164,8 @@ h1 {{
   display: inline-block;
   padding: 0.05rem 0.4rem;
   border-radius: 4px;
-  background: #f4ebf6;
-  border: 1px solid #e0c8e5;
+  background: {colors.accent_bg};
+  border: 1px solid {colors.accent_border};
 }}
 .linked-badge {{
   display: inline-block;
@@ -184,7 +175,7 @@ h1 {{
   font-size: 0.72rem;
   font-weight: 600;
   color: {colors.ok};
-  background: #ede0f0;
+  background: {colors.badge_bg};
   vertical-align: middle;
 }}
 .join-phrase {{
@@ -206,7 +197,7 @@ table.tracks th,
 table.tracks td {{
   text-align: left;
   padding: 0.4rem 0.5rem;
-  border-bottom: 1px solid #eee9d3;
+  border-bottom: 1px solid {colors.border_subtle};
   vertical-align: top;
 }}
 table.tracks th {{
@@ -221,29 +212,18 @@ table.tracks td.len {{
   color: {colors.hint};
   width: 1%;
 }}
-.submit-bar {{
-  display: flex;
-  justify-content: flex-end;
-}}
 .submit-btn {{
   padding: 0.6rem 1.3rem;
   border: none;
   border-radius: 6px;
   background: {colors.ok};
-  color: #ffffff;
+  color: {colors.surface};
   font-size: 0.96rem;
   font-weight: 600;
   cursor: pointer;
 }}
 .submit-btn:hover {{
-  background: #5e1569;
-}}
-.submit-btn:disabled {{
-  opacity: 0.5;
-  cursor: not-allowed;
-}}
-.submit-btn:disabled:hover {{
-  background: {colors.ok};
+  background: {colors.ok_hover};
 }}
 </style>
 </head>
@@ -257,94 +237,51 @@ table.tracks td.len {{
     </div>
   </header>
 
-  <section class="panel">
-    <h2>{options_heading}</h2>
-    <form id="seeding-options-form" action="/add" method="get">
-      <input type="hidden" name="token" value="{token}">
+  <form id="seeding-options-form" action="/add" method="get">
+    <input type="hidden" name="token" value="{token}">
+    <section class="panel">
+      <h2>{options_heading}</h2>
       <div class="options-grid">
         <div class="field">
           <label class="checkbox-row">
             <input type="hidden" name="split_artists" value="0">
-            <input type="checkbox" id="split_artists" name="split_artists" value="1"{split_checked}>
+            <input type="checkbox" id="split_artists" name="split_artists" value="1"{split_checked} onchange="this.form.submit()">
             {split_artists_label}
           </label>
         </div>
         <div class="field">
           <label for="artist_tag">{artist_tag_label}</label>
-          <select id="artist_tag" name="artist_tag">
+          <select id="artist_tag" name="artist_tag" onchange="this.form.submit()">
             {artist_tag_options}
           </select>
         </div>
         <div class="field">
-          <label class="inline-check">
-            <input type="checkbox" id="override_join_phrase"{join_override_checked}>
-            {join_phrase_label}
-          </label>
-          <input type="text" id="join_phrase" name="join_phrase" value="{join_phrase_value}" placeholder="{join_phrase_placeholder}"{join_input_disabled}>
+          <label for="join_mode">{join_mode_label}</label>
+          <select id="join_mode" name="join_mode" onchange="this.form.submit()">
+            {join_mode_options}
+          </select>
+        </div>
+        <div class="field">
+          <label for="join_phrase">{join_phrase_label}</label>
+          <input type="text" id="join_phrase" name="join_phrase" value="{join_phrase_value}" placeholder="{join_phrase_placeholder}">
         </div>
         {date_tag_field}
       </div>
       <div class="options-actions">
-        <button type="submit" class="btn-secondary">{update_label}</button>
-        <a class="reset-link" href="/add?token={token}">{reset_label}</a>
+        <div class="secondary-actions">
+          <button type="submit" class="btn-secondary">{update_label}</button>
+          <a class="reset-link" href="{reset_url}">{reset_label}</a>
+        </div>
+        <button type="submit" name="submit" value="1" class="submit-btn">{submit_label}</button>
       </div>
-    </form>
-  </section>
+    </section>
+  </form>
 
   <section class="panel">
     <h2>{preview_heading}</h2>
     {preview_html}
   </section>
-
-  <div class="submit-bar">
-    <form action="{action}" method="{method}">
-      {form_data}
-      <input type="submit" class="submit-btn" value="{submit_label}">
-    </form>
-  </div>
 </main>
-<script>
-(function () {{
-  var form = document.getElementById('seeding-options-form');
-  if (!form) return;
-  var split = document.getElementById('split_artists');
-  var artistTag = document.getElementById('artist_tag');
-  var dateTag = document.getElementById('date_tag');
-  var overrideJoin = document.getElementById('override_join_phrase');
-  var joinInput = document.getElementById('join_phrase');
-  var submitBtn = document.querySelector('.submit-btn');
-
-  function submitOptions() {{
-    form.submit();
-  }}
-
-  function markStale() {{
-    if (submitBtn) submitBtn.disabled = true;
-  }}
-
-  if (overrideJoin) overrideJoin.addEventListener('input', markStale);
-  if (joinInput) joinInput.addEventListener('input', markStale);
-  window.addEventListener('pageshow', function () {{
-    form.reset();
-    if (overrideJoin && joinInput) joinInput.disabled = !overrideJoin.checked;
-    if (submitBtn) submitBtn.disabled = false;
-  }});
-
-  if (split) split.addEventListener('change', submitOptions);
-  if (artistTag) artistTag.addEventListener('change', submitOptions);
-  if (dateTag) dateTag.addEventListener('change', submitOptions);
-  if (overrideJoin && joinInput) {{
-    overrideJoin.addEventListener('change', function () {{
-      joinInput.disabled = !overrideJoin.checked;
-      if (overrideJoin.checked) {{
-        joinInput.focus();
-      }} else {{
-        submitOptions();
-      }}
-    }});
-  }}
-}})();
-</script>
 </body>
 </html>
 '''
@@ -491,11 +428,7 @@ def _render_recording_preview(data: Mapping[str, str]) -> str:
 def render_review_page(
     *,
     title: str,
-    action: str,
-    method: str,
-    submit_label: str,
     form_data: Mapping[str, str],
-    form_inputs_html: str,
     token: str,
     options: 'SeedingOptions',
     is_release: bool,
@@ -503,29 +436,38 @@ def render_review_page(
     """Render the interactive review page for seeding metadata to MusicBrainz."""
     artist_tag_choices = [
         ('auto', _("Auto")),
-        ('artists', _("Plural (artists / albumartists)")),
-        ('artist', _("Singular (artist / albumartist)")),
+        ('artists', _("Plural (%s / %s)") % ('artists', 'albumartists')),
+        ('artist', _("Singular (%s / %s)") % ('artist', 'albumartist')),
+    ]
+    join_mode_choices = [
+        ('credit', _("From the artist credit")),
+        ('custom', _("Custom")),
     ]
     date_tag_field = ''
+    reset_query = f'token={token}&split_artists=1&artist_tag=auto&join_mode=credit'
     if is_release:
         date_tag_choices = [
-            ('auto', _("Auto (releasedate, then date)")),
-            ('releasedate', _("releasedate only")),
-            ('date', _("date only")),
+            ('auto', _("Auto (%s, then %s)") % ('releasedate', 'date')),
+            ('releasedate', _("%s only") % 'releasedate'),
+            ('date', _("%s only") % 'date'),
         ]
         date_tag_field = (
             '<div class="field">'
             f'<label for="date_tag">{escape(_("Date tag"))}</label>'
-            '<select id="date_tag" name="date_tag">'
+            '<select id="date_tag" name="date_tag" onchange="this.form.submit()">'
             f'{_render_select_options(date_tag_choices, options.date_tag)}'
             '</select>'
             '</div>'
         )
+        reset_query = f'{reset_query}&date_tag=auto'
 
+    join_mode = 'custom' if options.join_phrase is not None else 'credit'
     preview_html = _render_release_preview(form_data) if is_release else _render_recording_preview(form_data)
-    join_override = options.join_phrase is not None
+    submit_label = _("Add release to MusicBrainz") if is_release else _("Add recording to MusicBrainz")
 
     return _PAGE_TEMPLATE.format(
+        lang=escape(html_lang()),
+        base_css=base_css(),
         page_title=escape(f'{title} — {PICARD_APP_NAME}'),
         colors=COLORS,
         logo=logo_svg(),
@@ -537,18 +479,16 @@ def render_review_page(
         split_artists_label=escape(_("Split multiple artists")),
         artist_tag_label=escape(_("Artist source tag")),
         artist_tag_options=_render_select_options(artist_tag_choices, options.artist_tag),
-        join_override_checked=' checked' if join_override else '',
-        join_phrase_label=escape(_("Override join phrase")),
+        join_mode_label=escape(_("Join phrase mode")),
+        join_mode_options=_render_select_options(join_mode_choices, join_mode),
+        join_phrase_label=escape(_("Custom join phrase")),
         join_phrase_value=escape(options.join_phrase or ''),
         join_phrase_placeholder=escape(_("e.g. ' & ' or empty")),
-        join_input_disabled='' if join_override else ' disabled',
         date_tag_field=date_tag_field,
         update_label=escape(_("Update preview")),
+        reset_url=escape(f'/add?{reset_query}'),
         reset_label=escape(_("Reset defaults")),
+        submit_label=escape(submit_label),
         preview_heading=escape(_("Preview")),
         preview_html=preview_html,
-        action=escape(action),
-        method=escape(method),
-        form_data=form_inputs_html,
-        submit_label=escape(submit_label),
     )
