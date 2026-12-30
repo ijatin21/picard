@@ -982,6 +982,25 @@ class ReviewPageTest(PicardTestCase):
         serve_form(token, options=SeedingOptions(date_tag='date'))
         self.assertIn('<option value="date" selected>', serve_form(token))
 
+    def test_release_review_page_renders_multiple_media(self):
+        cluster = self._make_cluster()
+        file2 = MagicMock()
+        file2.discnumber = 2
+        file2.tracknumber = 1
+        file2.metadata = Metadata(
+            {'tracknumber': '1', 'title': 'Second Disc Track', 'artist': 'Carol', 'media': 'Vinyl'}
+        )
+        file2.metadata.length = 60000
+        cluster.files.append(file2)
+        token = _generate_token({'cluster': hash(cluster)})
+        html = serve_form(token)
+
+        self.assertIn('Medium 1 — CD · Main Disc', html)
+        self.assertIn('Medium 2 — Vinyl', html)
+        self.assertEqual(html.count('<table class="tracks">'), 2)
+        self.assertLess(html.index('Track One'), html.index('Second Disc Track'))
+        self.assertIn('<input type="hidden" name="mediums.1.track.0.name" value="Second Disc Track">', html)
+
     def test_submit_form_matches_options(self):
         cluster = self._make_cluster()
         token = _generate_token({'cluster': hash(cluster)})
