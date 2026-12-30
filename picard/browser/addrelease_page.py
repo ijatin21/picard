@@ -272,12 +272,12 @@ table.tracks td.len {{
         {date_tag_field}
         <div class="field">
           <label for="join_mode">{join_mode_label}</label>
-          <select id="join_mode" name="join_mode" onchange="this.form.submit()">
+          <select id="join_mode" name="join_mode">
             {join_mode_options}
           </select>
           <label class="sub-label" for="join_phrase">{join_phrase_label}</label>
-          <input type="text" id="join_phrase" name="join_phrase" value="{join_phrase_value}" placeholder="{join_phrase_placeholder}" aria-describedby="join_phrase_hint">
-          <span id="join_phrase_hint" class="hint">{join_phrase_hint}</span>
+          <input type="text" id="join_phrase" name="join_phrase" value="{join_phrase_value}" placeholder="{join_phrase_placeholder}">
+          <noscript><span id="join_phrase_hint" class="hint">{join_phrase_hint}</span></noscript>
         </div>
       </div>
       <div class="options-actions">
@@ -299,8 +299,17 @@ table.tracks td.len {{
   var joinMode = document.getElementById('join_mode');
   var joinInput = document.getElementById('join_phrase');
   if (joinMode && joinInput) {{
-    joinInput.addEventListener('input', function () {{
-      joinMode.value = 'custom';
+    var sync = function () {{
+      joinInput.disabled = joinMode.value !== 'custom';
+    }};
+    sync();
+    joinMode.addEventListener('change', function () {{
+      sync();
+      if (joinMode.value === 'custom') {{
+        joinInput.focus();
+      }} else {{
+        joinMode.form.submit();
+      }}
     }});
   }}
 }})();

@@ -906,10 +906,14 @@ class ReviewPageTest(PicardTestCase):
         self.assertIn('id="split_artists" name="split_artists" value="1" checked', html)
         self.assertIn('<option value="credit" selected>', html)
         self.assertIn('id="join_phrase" name="join_phrase" value=""', html)
-        self.assertIn('Used only when Custom is selected.', html)
-        self.assertIn("joinInput.addEventListener('input'", html)
-        self.assertIn("joinMode.value = 'custom'", html)
-        self.assertNotIn('disabled', html)
+        # The hint is only shown when JavaScript is unavailable
+        self.assertIn(
+            '<noscript><span id="join_phrase_hint" class="hint">Used only when Custom is selected.</span></noscript>',
+            html,
+        )
+        # The phrase input is greyed out by script, never disabled server-side
+        self.assertIn("joinInput.disabled = joinMode.value !== 'custom'", html)
+        self.assertNotIn('name="join_phrase" value="" disabled', html)
         self.assertIn('<button type="submit" form="mb-submit-form" class="submit-btn">', html)
         self.assertLess(html.index('class="panel"'), html.index('id="seeding-options-form"'))
         self.assertIn('id="date_tag"', html)
@@ -948,7 +952,7 @@ class ReviewPageTest(PicardTestCase):
         html = serve_form(token, options=SeedingOptions(join_phrase=''))
 
         self.assertIn('<option value="custom" selected>', html)
-        self.assertNotIn('disabled', html)
+        self.assertNotIn('name="join_phrase" value="" disabled', html)
         self.assertNotIn('<span class="join-phrase">', html)
 
     def test_recording_review_page_omits_date_tag_control(self):
