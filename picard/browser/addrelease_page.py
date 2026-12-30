@@ -91,7 +91,7 @@ h1 {{
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
   gap: 0.85rem 1.1rem;
-  align-items: end;
+  align-items: start;
 }}
 .field label {{
   display: block;
@@ -109,6 +109,10 @@ h1 {{
   background: {colors.surface};
   color: {colors.text};
 }}
+.field .sub-label {{
+  font-weight: 500;
+  margin-top: 0.6rem;
+}}
 .field .hint {{
   display: block;
   margin-top: 0.25rem;
@@ -121,7 +125,7 @@ h1 {{
   gap: 0.45rem;
   font-size: 0.9rem;
   font-weight: 600;
-  padding-bottom: 0.35rem;
+  margin-bottom: 0.85rem;
 }}
 .options-actions {{
   display: flex;
@@ -253,32 +257,28 @@ table.tracks td.len {{
     <input type="hidden" name="token" value="{token}">
     <section class="panel">
       <h2>{options_heading}</h2>
+      <label class="checkbox-row">
+        <input type="hidden" name="split_artists" value="0">
+        <input type="checkbox" id="split_artists" name="split_artists" value="1"{split_checked} onchange="this.form.submit()">
+        {split_artists_label}
+      </label>
       <div class="options-grid">
-        <div class="field">
-          <label class="checkbox-row">
-            <input type="hidden" name="split_artists" value="0">
-            <input type="checkbox" id="split_artists" name="split_artists" value="1"{split_checked} onchange="this.form.submit()">
-            {split_artists_label}
-          </label>
-        </div>
         <div class="field">
           <label for="artist_tag">{artist_tag_label}</label>
           <select id="artist_tag" name="artist_tag" onchange="this.form.submit()">
             {artist_tag_options}
           </select>
         </div>
+        {date_tag_field}
         <div class="field">
           <label for="join_mode">{join_mode_label}</label>
           <select id="join_mode" name="join_mode" onchange="this.form.submit()">
             {join_mode_options}
           </select>
-        </div>
-        <div class="field">
-          <label for="join_phrase">{join_phrase_label}</label>
+          <label class="sub-label" for="join_phrase">{join_phrase_label}</label>
           <input type="text" id="join_phrase" name="join_phrase" value="{join_phrase_value}" placeholder="{join_phrase_placeholder}" aria-describedby="join_phrase_hint">
           <span id="join_phrase_hint" class="hint">{join_phrase_hint}</span>
         </div>
-        {date_tag_field}
       </div>
       <div class="options-actions">
         <div class="secondary-actions">
