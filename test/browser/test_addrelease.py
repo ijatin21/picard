@@ -962,6 +962,12 @@ class ReviewPageTest(PicardTestCase):
         self.assertIn('<span class="artist-chip">The Artist</span>', html)
         self.assertIn('1:42', html)
 
+    def test_options_are_persisted_when_previewing(self):
+        cluster = self._make_cluster()
+        token = _generate_token({'cluster': hash(cluster)})
+        serve_form(token, options=SeedingOptions(date_tag='date'))
+        self.assertIn('<option value="date" selected>', serve_form(token))
+
     def test_submit_returns_auto_submitting_form_matching_options(self):
         cluster = self._make_cluster()
         token = _generate_token({'cluster': hash(cluster)})

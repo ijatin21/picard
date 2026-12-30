@@ -244,7 +244,7 @@ def serve_form(token, options: SeedingOptions | None = None, submit: bool = Fals
             if not cluster:
                 raise NotFoundError("Cluster not found")
             resolved = _load_saved_options(True) if options is None else options
-            if submit:
+            if options is not None:
                 _save_options(resolved, True)
             return _get_cluster_form(cluster, tport, token=token, options=resolved, submit=submit)
         elif 'file' in payload:
@@ -253,12 +253,12 @@ def serve_form(token, options: SeedingOptions | None = None, submit: bool = Fals
                 raise NotFoundError("File not found")
             if payload.get('as_release', False):
                 resolved = _load_saved_options(True) if options is None else options
-                if submit:
+                if options is not None:
                     _save_options(resolved, True)
                 return _get_file_as_release_form(file, tport, token=token, options=resolved, submit=submit)
             else:
                 resolved = _load_saved_options(False) if options is None else options
-                if submit:
+                if options is not None:
                     _save_options(resolved, False)
                 return _get_file_as_recording_form(file, tport, token=token, options=resolved, submit=submit)
         else:
