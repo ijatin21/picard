@@ -857,6 +857,7 @@ def _badge(mbid):
     )
 
 
+@unittest.skipIf(jwt is None, "PyJWT not available")
 class ReviewPageTest(PicardTestCase):
     def setUp(self):
         super().setUp()
