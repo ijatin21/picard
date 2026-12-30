@@ -223,6 +223,11 @@ table.tracks td.len {{
   color: {colors.hint};
   width: 1%;
 }}
+.page-actions {{
+  display: flex;
+  justify-content: flex-end;
+  margin: 1.4rem 0;
+}}
 .submit-btn {{
   padding: 0.6rem 1.3rem;
   border: none;
@@ -252,6 +257,10 @@ table.tracks td.len {{
     <h2>{preview_heading}</h2>
     {preview_html}
   </section>
+
+  <div class="page-actions">
+    <button type="submit" form="mb-submit-form" class="submit-btn">{submit_label}</button>
+  </div>
 
   <form id="seeding-options-form" action="/add" method="get">
     <input type="hidden" name="token" value="{token}">
@@ -285,7 +294,6 @@ table.tracks td.len {{
           <button type="submit" class="btn-secondary">{update_label}</button>
           <a class="reset-link" href="{reset_url}">{reset_label}</a>
         </div>
-        <button type="submit" form="mb-submit-form" class="submit-btn">{submit_label}</button>
       </div>
     </section>
   </form>
@@ -512,7 +520,7 @@ def render_review_page(
 
     join_mode = 'custom' if options.join_phrase is not None else 'credit'
     preview_html = _render_release_preview(form_data) if is_release else _render_recording_preview(form_data)
-    submit_label = _("Add release to MusicBrainz") if is_release else _("Add recording to MusicBrainz")
+    submit_label = _("Open release editor on MusicBrainz") if is_release else _("Open recording editor on MusicBrainz")
 
     return _PAGE_TEMPLATE.format(
         lang=escape(html_lang()),

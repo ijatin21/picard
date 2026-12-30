@@ -916,6 +916,10 @@ class ReviewPageTest(PicardTestCase):
         self.assertNotIn('name="join_phrase" value="" disabled', html)
         self.assertIn('<button type="submit" form="mb-submit-form" class="submit-btn">', html)
         self.assertLess(html.index('class="panel"'), html.index('id="seeding-options-form"'))
+        # The submit button sits between the preview and the options form
+        self.assertLess(html.index('class="submit-btn"'), html.index('id="seeding-options-form"'))
+        self.assertGreater(html.index('class="submit-btn"'), html.index('</section>'))
+        self.assertIn('Open release editor on MusicBrainz', html)
         self.assertIn('id="date_tag"', html)
         self.assertIn('My Album', html)
         self.assertIn('2024-05-10 (GB)', html)
