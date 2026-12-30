@@ -285,9 +285,13 @@ table.tracks td.len {{
           <button type="submit" class="btn-secondary">{update_label}</button>
           <a class="reset-link" href="{reset_url}">{reset_label}</a>
         </div>
-        <button type="submit" name="submit" value="1" class="submit-btn">{submit_label}</button>
+        <button type="submit" form="mb-submit-form" class="submit-btn">{submit_label}</button>
       </div>
     </section>
+  </form>
+
+  <form id="mb-submit-form" action="{submit_action}" method="{submit_method}">
+    {submit_fields}
   </form>
 </main>
 <script>
@@ -304,6 +308,15 @@ table.tracks td.len {{
 </body>
 </html>
 '''
+
+
+_HIDDEN_INPUT_TEMPLATE = '<input type="hidden" name="{name}" value="{value}">'
+
+
+def _render_hidden_fields(data: Mapping[str, str]) -> str:
+    return ''.join(
+        _HIDDEN_INPUT_TEMPLATE.format(name=escape(name), value=escape(value)) for name, value in data.items()
+    )
 
 
 def _render_select_options(choices: list[tuple[str, str]], selected: str) -> str:
@@ -451,6 +464,8 @@ def render_review_page(
     token: str,
     options: 'SeedingOptions',
     is_release: bool,
+    submit_action: str,
+    submit_method: str,
 ) -> str:
     """Render the interactive review page for seeding metadata to MusicBrainz."""
     artist_tag_choices = [
@@ -517,4 +532,7 @@ def render_review_page(
         submit_label=escape(submit_label),
         preview_heading=escape(_("Preview")),
         preview_html=preview_html,
+        submit_action=escape(submit_action),
+        submit_method=escape(submit_method),
+        submit_fields=_render_hidden_fields(form_data),
     )
