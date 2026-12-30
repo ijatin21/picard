@@ -852,7 +852,7 @@ class SeedingDataOptionsTest(PicardTestCase):
 def _badge(mbid):
     return (
         f'<a class="linked-badge" href="https://musicbrainz.org/artist/{mbid}" title="{mbid}" '
-        'target="_blank" rel="noopener noreferrer">MBID</a>'
+        'aria-label="MBID: open artist page" target="_blank" rel="noopener noreferrer">MBID</a>'
     )
 
 

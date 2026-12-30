@@ -363,7 +363,11 @@ def _format_mbid_badge(mbid: str) -> str:
     except ValueError:
         return f'<span class="linked-badge" title="{escape(mbid)}">{label}</span>'
     url = build_submission_url(f'/artist/{mbid}')
-    return f'<a class="linked-badge" href="{escape(url)}" title="{mbid}" target="_blank" rel="noopener noreferrer">{label}</a>'
+    aria_label = escape(_("MBID: open artist page"))
+    return (
+        f'<a class="linked-badge" href="{escape(url)}" title="{mbid}" aria-label="{aria_label}" '
+        f'target="_blank" rel="noopener noreferrer">{label}</a>'
+    )
 
 
 def _format_artist_credit(data: Mapping[str, str], prefix: str, single_mbid: str = '') -> str:
