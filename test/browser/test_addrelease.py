@@ -849,12 +849,33 @@ class SeedingDataOptionsTest(PicardTestCase):
         self.assertEqual(recording_data['edit-recording.length'], '1:42')
 
 
-@unittest.skipIf(jwt is None, "PyJWT not available")
 def _badge(mbid):
     return (
         f'<a class="linked-badge" href="https://musicbrainz.org/artist/{mbid}" title="{mbid}" '
         'target="_blank" rel="noopener noreferrer">MBID</a>'
     )
+
+
+class ReviewPageFormattingTest(PicardTestCase):
+    def test_track_length_display_matches_musicbrainz(self):
+        for length, expected in {
+            '194159': ('3:14', '3:14.159'),
+            '194500': ('3:15', '3:14.500'),  # halves round up, unlike round()
+            '192500': ('3:13', '3:12.500'),
+            '194000': ('3:14', ''),
+            '999': ('999 ms', ''),
+            '3723400': ('1:02:03', '1:02:03.400'),
+            '0': ('', ''),
+            '': ('', ''),
+        }.items():
+            with self.subTest(length=length):
+                self.assertEqual(_format_track_length(length), expected)
+
+    def test_mbid_badge_is_unlinked_when_mbid_is_invalid(self):
+        self.assertEqual(
+            _format_mbid_badge('not-"a"-uuid'),
+            '<span class="linked-badge" title="not-&quot;a&quot;-uuid">MBID</span>',
+        )
 
 
 @unittest.skipIf(jwt is None, "PyJWT not available")
@@ -1001,20 +1022,6 @@ class ReviewPageTest(PicardTestCase):
         serve_form(token, options=SeedingOptions(date_tag='date'))
         self.assertIn('<option value="date" selected>', serve_form(token))
 
-    def test_track_length_display_matches_musicbrainz(self):
-        for length, expected in {
-            '194159': ('3:14', '3:14.159'),
-            '194500': ('3:15', '3:14.500'),  # halves round up, unlike round()
-            '192500': ('3:13', '3:12.500'),
-            '194000': ('3:14', ''),
-            '999': ('999 ms', ''),
-            '3723400': ('1:02:03', '1:02:03.400'),
-            '0': ('', ''),
-            '': ('', ''),
-        }.items():
-            with self.subTest(length=length):
-                self.assertEqual(_format_track_length(length), expected)
-
     def test_release_review_page_renders_multiple_media(self):
         cluster = self._make_cluster()
         file2 = MagicMock()
@@ -1125,12 +1132,6 @@ class ReviewPageTest(PicardTestCase):
 
         unsplit_html = serve_form(token, options=SeedingOptions(split_artists=False))
         self.assertNotIn('class="linked-badge"', unsplit_html)
-
-    def test_mbid_badge_is_unlinked_when_mbid_is_invalid(self):
-        self.assertEqual(
-            _format_mbid_badge('not-"a"-uuid'),
-            '<span class="linked-badge" title="not-&quot;a&quot;-uuid">MBID</span>',
-        )
 
     def test_recording_review_page_shows_single_artist_mbid_badge(self):
         file = MagicMock()
