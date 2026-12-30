@@ -244,6 +244,11 @@ table.tracks td.len {{
     </div>
   </header>
 
+  <section class="panel">
+    <h2>{preview_heading}</h2>
+    {preview_html}
+  </section>
+
   <form id="seeding-options-form" action="/add" method="get">
     <input type="hidden" name="token" value="{token}">
     <section class="panel">
@@ -284,11 +289,6 @@ table.tracks td.len {{
       </div>
     </section>
   </form>
-
-  <section class="panel">
-    <h2>{preview_heading}</h2>
-    {preview_html}
-  </section>
 </main>
 <script>
 (function () {{

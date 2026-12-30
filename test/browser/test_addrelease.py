@@ -909,6 +909,7 @@ class ReviewPageTest(PicardTestCase):
         self.assertIn("joinMode.value = 'custom'", html)
         self.assertNotIn('disabled', html)
         self.assertIn('<button type="submit" name="submit" value="1" class="submit-btn">', html)
+        self.assertLess(html.index('class="panel"'), html.index('id="seeding-options-form"'))
         self.assertIn('id="date_tag"', html)
         self.assertIn('My Album', html)
         self.assertIn('2024-05-10 (GB)', html)
