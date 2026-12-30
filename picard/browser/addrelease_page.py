@@ -44,6 +44,7 @@ _PAGE_TEMPLATE = '''<!doctype html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
 <link rel="icon" type="image/svg+xml" href="/favicon.ico">
 <title>{page_title}</title>
 <style>

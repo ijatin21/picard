@@ -1022,6 +1022,13 @@ class ReviewPageTest(PicardTestCase):
         serve_form(token, options=SeedingOptions(date_tag='date'))
         self.assertIn('<option value="date" selected>', serve_form(token))
 
+    def test_review_page_does_not_send_a_referrer(self):
+        # The page URL contains the token, which must not be sent to MusicBrainz
+        cluster = self._make_cluster()
+        token = _generate_token({'cluster': hash(cluster)})
+        html = serve_form(token)
+        self.assertIn('<meta name="referrer" content="no-referrer">', html)
+
     def test_release_review_page_renders_multiple_media(self):
         cluster = self._make_cluster()
         file2 = MagicMock()
