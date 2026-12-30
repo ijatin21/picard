@@ -21,7 +21,6 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from html import escape
 from operator import attrgetter
 import re
 from secrets import token_bytes
@@ -71,23 +70,6 @@ SEEDING_OPTION_QUERY_KEYS = ('split_artists', 'join_mode', 'join_phrase', 'artis
 
 _ChoiceT = TypeVar('_ChoiceT', bound=str)
 
-_form_template = '''<!doctype html>
-<meta charset="UTF-8">
-<html>
-<head>
-    <title>{title}</title>
-</head>
-<body>
-    <form action="{action}" method="{method}">
-        {form_data}
-        <input type="submit" value="{submit_label}">
-    </form>
-    <script>document.forms[0].submit()</script>
-</body>
-'''
-
-_form_input_template = '<input type="hidden" name="{name}" value="{value}" >'
-
 
 class InvalidTokenError(Exception):
     pass
@@ -123,13 +105,6 @@ def _parse_choice_arg(
         if val == choice:
             return choice
     return default
-
-
-def is_submit_request(args: Mapping[str, list[str]] | None) -> bool:
-    """Return True if the query arguments ask to submit the form to MusicBrainz."""
-    if not args:
-        return False
-    return _parse_bool_arg(args, 'submit', False)
 
 
 def _coerce_choice(value: Any, choices: tuple[_ChoiceT, ...], default: _ChoiceT) -> _ChoiceT:
@@ -232,7 +207,7 @@ def submit_file(file, as_release=False):
     _open_url_with_token({'file': file.filename, 'as_release': as_release})
 
 
-def serve_form(token, options: SeedingOptions | None = None, submit: bool = False):
+def serve_form(token, options: SeedingOptions | None = None):
     assert jwt, "jwt is not available"
     try:
         payload = jwt.decode(token, __key, algorithms=__algorithm)
@@ -244,23 +219,23 @@ def serve_form(token, options: SeedingOptions | None = None, submit: bool = Fals
             if not cluster:
                 raise NotFoundError("Cluster not found")
             resolved = _load_saved_options(True) if options is None else options
-            if submit:
+            if options is not None:
                 _save_options(resolved, True)
-            return _get_cluster_form(cluster, tport, token=token, options=resolved, submit=submit)
+            return _get_cluster_form(cluster, tport, token=token, options=resolved)
         elif 'file' in payload:
             file = _find_file(tagger, payload['file'])
             if not file:
                 raise NotFoundError("File not found")
             if payload.get('as_release', False):
                 resolved = _load_saved_options(True) if options is None else options
-                if submit:
+                if options is not None:
                     _save_options(resolved, True)
-                return _get_file_as_release_form(file, tport, token=token, options=resolved, submit=submit)
+                return _get_file_as_release_form(file, tport, token=token, options=resolved)
             else:
                 resolved = _load_saved_options(False) if options is None else options
-                if submit:
+                if options is not None:
                     _save_options(resolved, False)
-                return _get_file_as_recording_form(file, tport, token=token, options=resolved, submit=submit)
+                return _get_file_as_recording_form(file, tport, token=token, options=resolved)
         else:
             raise InvalidTokenError
     except jwt.exceptions.InvalidTokenError as e:
@@ -298,18 +273,15 @@ def _get_cluster_form(
     tport,
     token: str = '',
     options: SeedingOptions = DEFAULT_SEEDING_OPTIONS,
-    submit: bool = False,
 ):
     return _get_form(
         _("Add cluster as release"),
         '/release/add',
-        _("Add cluster as release…"),
         _get_cluster_data(cluster, options=options),
         {'tport': tport},
         token=token,
         options=options,
         is_release=True,
-        submit=submit,
     )
 
 
@@ -318,18 +290,15 @@ def _get_file_as_release_form(
     tport,
     token: str = '',
     options: SeedingOptions = DEFAULT_SEEDING_OPTIONS,
-    submit: bool = False,
 ):
     return _get_form(
         _("Add file as release"),
         '/release/add',
-        _("Add file as release…"),
         _get_file_as_release_data(file, options=options),
         {'tport': tport},
         token=token,
         options=options,
         is_release=True,
-        submit=submit,
     )
 
 
@@ -338,13 +307,11 @@ def _get_file_as_recording_form(
     tport,
     token: str = '',
     options: SeedingOptions = DEFAULT_SEEDING_OPTIONS,
-    submit: bool = False,
 ):
     data = _get_file_as_recording_data(file, options=options)
     return _get_form(
         _("Add file as recording"),
         '/recording/create',
-        _("Add file as recording…"),
         data,
         {'tport': tport},
         # The artist MBID is only read from the query string (MBS-14038)
@@ -352,7 +319,6 @@ def _get_file_as_recording_form(
         token=token,
         options=options,
         is_release=False,
-        submit=submit,
     )
 
 
@@ -585,38 +551,26 @@ def _add_track_data(data, files, options: SeedingOptions = DEFAULT_SEEDING_OPTIO
 def _get_form(
     title,
     action,
-    label,
     form_data,
     query_args=None,
     method='post',
     token: str = '',
     options: SeedingOptions = DEFAULT_SEEDING_OPTIONS,
     is_release: bool = True,
-    submit: bool = False,
 ):
-    if submit:
-        if method == 'get' and query_args:
-            # A GET form replaces the query string of its action with the form data
-            form_data = {**{name: str(value) for name, value in query_args.items()}, **form_data}
-            query_args = None
-        return _form_template.format(
-            title=escape(title),
-            submit_label=escape(label),
-            action=escape(build_submission_url(action, query_args)),
-            method=method,
-            form_data=_format_form_data(form_data),
-        )
+    if method == 'get' and query_args:
+        # A GET form replaces the query string of its action with the form data
+        form_data = {**{name: str(value) for name, value in query_args.items()}, **form_data}
+        query_args = None
     return render_review_page(
         title=title,
         form_data=form_data,
         token=token,
         options=options,
         is_release=is_release,
+        submit_action=build_submission_url(action, query_args),
+        submit_method=method,
     )
-
-
-def _format_form_data(data):
-    return ''.join(_form_input_template.format(name=escape(name), value=escape(value)) for name, value in data.items())
 
 
 @dataclass(frozen=True)

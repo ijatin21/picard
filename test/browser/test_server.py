@@ -308,7 +308,7 @@ class RequestHandlerAddReleaseTest(PicardTestCase):
         handler = self._make_handler('/add?token=tok123')
         handler._handle_get()
         self.assertEqual(handler.sent_status, 200)
-        mock_serve_form.assert_called_once_with('tok123', options=None, submit=False)
+        mock_serve_form.assert_called_once_with('tok123', options=None)
 
     @patch('picard.browser.server.addrelease.is_available', return_value=True)
     @patch('picard.browser.server.addrelease.serve_form', return_value='<html>ok</html>')
@@ -326,22 +326,6 @@ class RequestHandlerAddReleaseTest(PicardTestCase):
                 artist_tag='artists',
                 date_tag='date',
             ),
-            submit=False,
-        )
-
-    @patch('picard.browser.server.addrelease.is_available', return_value=True)
-    @patch('picard.browser.server.addrelease.serve_form', return_value='<html>ok</html>')
-    def test_add_passes_submit_flag(self, mock_serve_form, _mock_available):
-        handler = self._make_handler('/add?token=tok123&split_artists=0&join_mode=custom&join_phrase=+&submit=1')
-        handler._handle_get()
-        self.assertEqual(handler.sent_status, 200)
-        mock_serve_form.assert_called_once_with(
-            'tok123',
-            options=SeedingOptions(
-                split_artists=False,
-                join_phrase=' ',
-            ),
-            submit=True,
         )
 
     @patch('picard.browser.server.addrelease.is_available', return_value=True)

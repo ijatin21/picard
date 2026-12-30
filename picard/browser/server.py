@@ -251,8 +251,7 @@ class RequestHandler(BaseHTTPRequestHandler):
             try:
                 has_option_args = any(key in args for key in addrelease.SEEDING_OPTION_QUERY_KEYS)
                 options = addrelease.SeedingOptions.from_query_args(args) if has_option_args else None
-                submit = addrelease.is_submit_request(args)
-                content = addrelease.serve_form(token, options=options, submit=submit)
+                content = addrelease.serve_form(token, options=options)
                 self._response(200, content, 'text/html')
             except addrelease.NotFoundError as err:
                 self._response(404, str(err))

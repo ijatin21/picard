@@ -22,6 +22,7 @@ from collections.abc import Mapping
 from html import escape
 from typing import TYPE_CHECKING
 from urllib.parse import urlencode
+from uuid import UUID
 
 from picard import PICARD_APP_NAME
 from picard.browser.auth_responses import (
@@ -31,7 +32,7 @@ from picard.browser.auth_responses import (
     logo_svg,
 )
 from picard.i18n import gettext as _
-from picard.util import format_time
+from picard.util.mbserver.submission import build_submission_url
 
 
 if TYPE_CHECKING:
@@ -91,7 +92,7 @@ h1 {{
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
   gap: 0.85rem 1.1rem;
-  align-items: end;
+  align-items: start;
 }}
 .field label {{
   display: block;
@@ -109,6 +110,10 @@ h1 {{
   background: {colors.surface};
   color: {colors.text};
 }}
+.field .sub-label {{
+  font-weight: 500;
+  margin-top: 0.6rem;
+}}
 .field .hint {{
   display: block;
   margin-top: 0.25rem;
@@ -121,7 +126,7 @@ h1 {{
   gap: 0.45rem;
   font-size: 0.9rem;
   font-weight: 600;
-  padding-bottom: 0.35rem;
+  margin-bottom: 0.85rem;
 }}
 .options-actions {{
   display: flex;
@@ -184,6 +189,10 @@ h1 {{
   color: {colors.ok};
   background: {colors.badge_bg};
   vertical-align: middle;
+  text-decoration: none;
+}}
+a.linked-badge:hover {{
+  background: {colors.accent_border};
 }}
 .join-phrase {{
   white-space: pre;
@@ -219,6 +228,16 @@ table.tracks td.len {{
   color: {colors.hint};
   width: 1%;
 }}
+table.tracks th.len,
+table.tracks td.len {{
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}}
+.page-actions {{
+  display: flex;
+  justify-content: flex-end;
+  margin: 1.4rem 0;
+}}
 .submit-btn {{
   padding: 0.6rem 1.3rem;
   border: none;
@@ -244,59 +263,71 @@ table.tracks td.len {{
     </div>
   </header>
 
+  <section class="panel">
+    <h2>{preview_heading}</h2>
+    {preview_html}
+  </section>
+
+  <div class="page-actions">
+    <button type="submit" form="mb-submit-form" class="submit-btn">{submit_label}</button>
+  </div>
+
   <form id="seeding-options-form" action="/add" method="get">
     <input type="hidden" name="token" value="{token}">
     <section class="panel">
       <h2>{options_heading}</h2>
+      <label class="checkbox-row">
+        <input type="hidden" name="split_artists" value="0">
+        <input type="checkbox" id="split_artists" name="split_artists" value="1"{split_checked} onchange="this.form.submit()">
+        {split_artists_label}
+      </label>
       <div class="options-grid">
-        <div class="field">
-          <label class="checkbox-row">
-            <input type="hidden" name="split_artists" value="0">
-            <input type="checkbox" id="split_artists" name="split_artists" value="1"{split_checked} onchange="this.form.submit()">
-            {split_artists_label}
-          </label>
-        </div>
         <div class="field">
           <label for="artist_tag">{artist_tag_label}</label>
           <select id="artist_tag" name="artist_tag" onchange="this.form.submit()">
             {artist_tag_options}
           </select>
         </div>
+        {date_tag_field}
         <div class="field">
           <label for="join_mode">{join_mode_label}</label>
-          <select id="join_mode" name="join_mode" onchange="this.form.submit()">
+          <select id="join_mode" name="join_mode">
             {join_mode_options}
           </select>
+          <label class="sub-label" for="join_phrase">{join_phrase_label}</label>
+          <input type="text" id="join_phrase" name="join_phrase" value="{join_phrase_value}" placeholder="{join_phrase_placeholder}">
+          <noscript><span id="join_phrase_hint" class="hint">{join_phrase_hint}</span></noscript>
         </div>
-        <div class="field">
-          <label for="join_phrase">{join_phrase_label}</label>
-          <input type="text" id="join_phrase" name="join_phrase" value="{join_phrase_value}" placeholder="{join_phrase_placeholder}" aria-describedby="join_phrase_hint">
-          <span id="join_phrase_hint" class="hint">{join_phrase_hint}</span>
-        </div>
-        {date_tag_field}
       </div>
       <div class="options-actions">
         <div class="secondary-actions">
           <button type="submit" class="btn-secondary">{update_label}</button>
           <a class="reset-link" href="{reset_url}">{reset_label}</a>
         </div>
-        <button type="submit" name="submit" value="1" class="submit-btn">{submit_label}</button>
       </div>
     </section>
   </form>
 
-  <section class="panel">
-    <h2>{preview_heading}</h2>
-    {preview_html}
-  </section>
+  <form id="mb-submit-form" action="{submit_action}" method="{submit_method}">
+    {submit_fields}
+  </form>
 </main>
 <script>
 (function () {{
   var joinMode = document.getElementById('join_mode');
   var joinInput = document.getElementById('join_phrase');
   if (joinMode && joinInput) {{
-    joinInput.addEventListener('input', function () {{
-      joinMode.value = 'custom';
+    var sync = function () {{
+      joinInput.disabled = joinMode.value !== 'custom';
+    }};
+    sync();
+    joinMode.addEventListener('change', function () {{
+      sync();
+      if (joinMode.value === 'custom') {{
+        joinInput.focus();
+      }} else {{
+        joinMode.form.submit();
+      }}
     }});
   }}
 }})();
@@ -306,12 +337,32 @@ table.tracks td.len {{
 '''
 
 
+_HIDDEN_INPUT_TEMPLATE = '<input type="hidden" name="{name}" value="{value}">'
+
+
+def _render_hidden_fields(data: Mapping[str, str]) -> str:
+    return ''.join(
+        _HIDDEN_INPUT_TEMPLATE.format(name=escape(name), value=escape(value)) for name, value in data.items()
+    )
+
+
 def _render_select_options(choices: list[tuple[str, str]], selected: str) -> str:
     parts = []
     for value, label in choices:
         sel = ' selected' if value == selected else ''
         parts.append(f'<option value="{escape(value)}"{sel}>{escape(label)}</option>')
     return ''.join(parts)
+
+
+def _format_mbid_badge(mbid: str) -> str:
+    """Return a badge linking to the artist page on the MusicBrainz server, if the MBID is valid."""
+    label = escape(_("MBID"))
+    try:
+        mbid = str(UUID(mbid))
+    except ValueError:
+        return f'<span class="linked-badge" title="{escape(mbid)}">{label}</span>'
+    url = build_submission_url(f'/artist/{mbid}')
+    return f'<a class="linked-badge" href="{escape(url)}" title="{mbid}" target="_blank" rel="noopener noreferrer">{label}</a>'
 
 
 def _format_artist_credit(data: Mapping[str, str], prefix: str, single_mbid: str = '') -> str:
@@ -325,7 +376,7 @@ def _format_artist_credit(data: Mapping[str, str], prefix: str, single_mbid: str
         if name:
             parts.append(f'<span class="artist-chip">{escape(name)}</span>')
             if mbid:
-                parts.append(f'<span class="linked-badge" title="{escape(mbid)}">{escape(_("MBID"))}</span>')
+                parts.append(_format_mbid_badge(mbid))
         join_phrase = data.get(f'{prefix}.names.{i}.join_phrase', '')
         if join_phrase:
             parts.append(f'<span class="join-phrase">{escape(join_phrase)}</span>')
@@ -365,12 +416,33 @@ def _format_labels(data: Mapping[str, str]) -> str:
     return ', '.join(items)
 
 
-def _format_track_length(length_str: str) -> str:
-    if length_str.isdigit():
-        ms = int(length_str)
-        if ms > 0:
-            return format_time(ms)
-    return ''
+def _format_clock(total_seconds: int, fraction: str = '') -> str:
+    hours, remainder = divmod(total_seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    if hours:
+        return f'{hours}:{minutes:02d}:{seconds:02d}{fraction}'
+    return f'{minutes}:{seconds:02d}{fraction}'
+
+
+def _format_track_length(length_str: str) -> tuple[str, str]:
+    """Return the track length as displayed by MusicBrainz, and a precise tooltip.
+
+    Like MusicBrainz, lengths under one second are shown in milliseconds and
+    others are rounded half up to the nearest second (Python's round() would
+    round halves to even). The tooltip has millisecond precision and is empty
+    when it would not add information.
+    """
+    if not length_str.isdigit():
+        return '', ''
+    ms = int(length_str)
+    if ms <= 0:
+        return '', ''
+    if ms < 1000:
+        return f'{ms} ms', ''
+    display = _format_clock((ms + 500) // 1000)
+    if ms % 1000:
+        return display, _format_clock(ms // 1000, f'.{ms % 1000:03d}')
+    return display, ''
 
 
 def _render_meta_rows(rows: list[tuple[str, str, bool]]) -> str:
@@ -411,19 +483,20 @@ def _render_release_preview(data: Mapping[str, str]) -> str:
             number = data.get(f'{prefix}.number', '')
             title = data.get(f'{prefix}.name', '')
             artist_html = _format_artist_credit(data, f'{prefix}.artist_credit')
-            length = _format_track_length(data.get(f'{prefix}.length', ''))
+            length, length_precise = _format_track_length(data.get(f'{prefix}.length', ''))
+            length_title = f' title="{escape(length_precise)}"' if length_precise else ''
             track_rows.append(
                 f'<tr><td class="num">{escape(number)}</td>'
                 f'<td>{escape(title)}</td>'
                 f'<td>{artist_html}</td>'
-                f'<td class="len">{escape(length)}</td></tr>'
+                f'<td class="len"{length_title}>{escape(length)}</td></tr>'
             )
             track += 1
 
         parts.append(
             '<table class="tracks">'
             f'<thead><tr><th>{escape(_("#"))}</th><th>{escape(_("Title"))}</th>'
-            f'<th>{escape(_("Artist"))}</th><th>{escape(_("Length"))}</th></tr></thead>'
+            f'<th>{escape(_("Artist"))}</th><th class="len">{escape(_("Length"))}</th></tr></thead>'
             f'<tbody>{"".join(track_rows)}</tbody></table>'
         )
         disc += 1
@@ -451,6 +524,8 @@ def render_review_page(
     token: str,
     options: 'SeedingOptions',
     is_release: bool,
+    submit_action: str,
+    submit_method: str,
 ) -> str:
     """Render the interactive review page for seeding metadata to MusicBrainz."""
     artist_tag_choices = [
@@ -488,7 +563,7 @@ def render_review_page(
 
     join_mode = 'custom' if options.join_phrase is not None else 'credit'
     preview_html = _render_release_preview(form_data) if is_release else _render_recording_preview(form_data)
-    submit_label = _("Add release to MusicBrainz") if is_release else _("Add recording to MusicBrainz")
+    submit_label = _("Open release editor on MusicBrainz") if is_release else _("Open recording editor on MusicBrainz")
 
     return _PAGE_TEMPLATE.format(
         lang=escape(html_lang()),
@@ -517,4 +592,7 @@ def render_review_page(
         submit_label=escape(submit_label),
         preview_heading=escape(_("Preview")),
         preview_html=preview_html,
+        submit_action=escape(submit_action),
+        submit_method=escape(submit_method),
+        submit_fields=_render_hidden_fields(form_data),
     )
