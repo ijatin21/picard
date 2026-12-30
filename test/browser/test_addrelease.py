@@ -48,6 +48,7 @@ from picard.browser.addrelease import (
 )
 from picard.browser.addrelease_page import (
     _HIDDEN_INPUT_TEMPLATE,
+    _format_mbid_badge,
     _format_track_length,
 )
 from picard.metadata import Metadata
@@ -849,6 +850,13 @@ class SeedingDataOptionsTest(PicardTestCase):
 
 
 @unittest.skipIf(jwt is None, "PyJWT not available")
+def _badge(mbid):
+    return (
+        f'<a class="linked-badge" href="https://musicbrainz.org/artist/{mbid}" title="{mbid}" '
+        'target="_blank" rel="noopener noreferrer">MBID</a>'
+    )
+
+
 class ReviewPageTest(PicardTestCase):
     def setUp(self):
         super().setUp()
@@ -1111,11 +1119,17 @@ class ReviewPageTest(PicardTestCase):
         token = _generate_token({'cluster': hash(cluster)})
 
         split_html = serve_form(token, options=SeedingOptions(split_artists=True))
-        self.assertIn(f'<span class="linked-badge" title="{ARTIST_ID_A}">MBID</span>', split_html)
-        self.assertIn(f'<span class="linked-badge" title="{ARTIST_ID_B}">MBID</span>', split_html)
+        self.assertIn(_badge(ARTIST_ID_A), split_html)
+        self.assertIn(_badge(ARTIST_ID_B), split_html)
 
         unsplit_html = serve_form(token, options=SeedingOptions(split_artists=False))
         self.assertNotIn('class="linked-badge"', unsplit_html)
+
+    def test_mbid_badge_is_unlinked_when_mbid_is_invalid(self):
+        self.assertEqual(
+            _format_mbid_badge('not-"a"-uuid'),
+            '<span class="linked-badge" title="not-&quot;a&quot;-uuid">MBID</span>',
+        )
 
     def test_recording_review_page_shows_single_artist_mbid_badge(self):
         file = MagicMock()
@@ -1132,4 +1146,4 @@ class ReviewPageTest(PicardTestCase):
         token = _generate_token({'file': file.filename})
         html = serve_form(token)
 
-        self.assertIn(f'<span class="linked-badge" title="{ARTIST_ID_A}">MBID</span>', html)
+        self.assertIn(_badge(ARTIST_ID_A), html)

@@ -22,6 +22,7 @@ from collections.abc import Mapping
 from html import escape
 from typing import TYPE_CHECKING
 from urllib.parse import urlencode
+from uuid import UUID
 
 from picard import PICARD_APP_NAME
 from picard.browser.auth_responses import (
@@ -31,6 +32,7 @@ from picard.browser.auth_responses import (
     logo_svg,
 )
 from picard.i18n import gettext as _
+from picard.util.mbserver.submission import build_submission_url
 
 
 if TYPE_CHECKING:
@@ -187,6 +189,10 @@ h1 {{
   color: {colors.ok};
   background: {colors.badge_bg};
   vertical-align: middle;
+  text-decoration: none;
+}}
+a.linked-badge:hover {{
+  background: {colors.accent_border};
 }}
 .join-phrase {{
   white-space: pre;
@@ -348,6 +354,17 @@ def _render_select_options(choices: list[tuple[str, str]], selected: str) -> str
     return ''.join(parts)
 
 
+def _format_mbid_badge(mbid: str) -> str:
+    """Return a badge linking to the artist page on the MusicBrainz server, if the MBID is valid."""
+    label = escape(_("MBID"))
+    try:
+        mbid = str(UUID(mbid))
+    except ValueError:
+        return f'<span class="linked-badge" title="{escape(mbid)}">{label}</span>'
+    url = build_submission_url(f'/artist/{mbid}')
+    return f'<a class="linked-badge" href="{escape(url)}" title="{mbid}" target="_blank" rel="noopener noreferrer">{label}</a>'
+
+
 def _format_artist_credit(data: Mapping[str, str], prefix: str, single_mbid: str = '') -> str:
     parts = []
     i = 0
@@ -359,7 +376,7 @@ def _format_artist_credit(data: Mapping[str, str], prefix: str, single_mbid: str
         if name:
             parts.append(f'<span class="artist-chip">{escape(name)}</span>')
             if mbid:
-                parts.append(f'<span class="linked-badge" title="{escape(mbid)}">{escape(_("MBID"))}</span>')
+                parts.append(_format_mbid_badge(mbid))
         join_phrase = data.get(f'{prefix}.names.{i}.join_phrase', '')
         if join_phrase:
             parts.append(f'<span class="join-phrase">{escape(join_phrase)}</span>')
