@@ -48,6 +48,7 @@ from picard.browser.addrelease import (
 )
 from picard.browser.addrelease_page import (
     _HIDDEN_INPUT_TEMPLATE,
+    _format_track_length,
 )
 from picard.metadata import Metadata
 
@@ -929,7 +930,8 @@ class ReviewPageTest(PicardTestCase):
         self.assertIn('<span class="artist-chip">Alice</span>', html)
         self.assertIn('<span class="join-phrase"> feat. </span>', html)
         self.assertIn('<span class="artist-chip">Bob</span>', html)
-        self.assertIn('3:05', html)
+        self.assertIn('<td class="len">3:05</td>', html)
+        self.assertIn('<th class="len">Length</th>', html)
 
     def test_release_review_page_reflects_custom_options(self):
         cluster = self._make_cluster()
@@ -989,6 +991,20 @@ class ReviewPageTest(PicardTestCase):
         token = _generate_token({'cluster': hash(cluster)})
         serve_form(token, options=SeedingOptions(date_tag='date'))
         self.assertIn('<option value="date" selected>', serve_form(token))
+
+    def test_track_length_display_matches_musicbrainz(self):
+        for length, expected in {
+            '194159': ('3:14', '3:14.159'),
+            '194500': ('3:15', '3:14.500'),  # halves round up, unlike round()
+            '192500': ('3:13', '3:12.500'),
+            '194000': ('3:14', ''),
+            '999': ('999 ms', ''),
+            '3723400': ('1:02:03', '1:02:03.400'),
+            '0': ('', ''),
+            '': ('', ''),
+        }.items():
+            with self.subTest(length=length):
+                self.assertEqual(_format_track_length(length), expected)
 
     def test_release_review_page_renders_multiple_media(self):
         cluster = self._make_cluster()

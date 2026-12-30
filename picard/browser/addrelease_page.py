@@ -31,7 +31,6 @@ from picard.browser.auth_responses import (
     logo_svg,
 )
 from picard.i18n import gettext as _
-from picard.util import format_time
 
 
 if TYPE_CHECKING:
@@ -223,6 +222,11 @@ table.tracks td.len {{
   color: {colors.hint};
   width: 1%;
 }}
+table.tracks th.len,
+table.tracks td.len {{
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}}
 .page-actions {{
   display: flex;
   justify-content: flex-end;
@@ -395,12 +399,33 @@ def _format_labels(data: Mapping[str, str]) -> str:
     return ', '.join(items)
 
 
-def _format_track_length(length_str: str) -> str:
-    if length_str.isdigit():
-        ms = int(length_str)
-        if ms > 0:
-            return format_time(ms)
-    return ''
+def _format_clock(total_seconds: int, fraction: str = '') -> str:
+    hours, remainder = divmod(total_seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    if hours:
+        return f'{hours}:{minutes:02d}:{seconds:02d}{fraction}'
+    return f'{minutes}:{seconds:02d}{fraction}'
+
+
+def _format_track_length(length_str: str) -> tuple[str, str]:
+    """Return the track length as displayed by MusicBrainz, and a precise tooltip.
+
+    Like MusicBrainz, lengths under one second are shown in milliseconds and
+    others are rounded half up to the nearest second (Python's round() would
+    round halves to even). The tooltip has millisecond precision and is empty
+    when it would not add information.
+    """
+    if not length_str.isdigit():
+        return '', ''
+    ms = int(length_str)
+    if ms <= 0:
+        return '', ''
+    if ms < 1000:
+        return f'{ms} ms', ''
+    display = _format_clock((ms + 500) // 1000)
+    if ms % 1000:
+        return display, _format_clock(ms // 1000, f'.{ms % 1000:03d}')
+    return display, ''
 
 
 def _render_meta_rows(rows: list[tuple[str, str, bool]]) -> str:
@@ -441,19 +466,20 @@ def _render_release_preview(data: Mapping[str, str]) -> str:
             number = data.get(f'{prefix}.number', '')
             title = data.get(f'{prefix}.name', '')
             artist_html = _format_artist_credit(data, f'{prefix}.artist_credit')
-            length = _format_track_length(data.get(f'{prefix}.length', ''))
+            length, length_precise = _format_track_length(data.get(f'{prefix}.length', ''))
+            length_title = f' title="{escape(length_precise)}"' if length_precise else ''
             track_rows.append(
                 f'<tr><td class="num">{escape(number)}</td>'
                 f'<td>{escape(title)}</td>'
                 f'<td>{artist_html}</td>'
-                f'<td class="len">{escape(length)}</td></tr>'
+                f'<td class="len"{length_title}>{escape(length)}</td></tr>'
             )
             track += 1
 
         parts.append(
             '<table class="tracks">'
             f'<thead><tr><th>{escape(_("#"))}</th><th>{escape(_("Title"))}</th>'
-            f'<th>{escape(_("Artist"))}</th><th>{escape(_("Length"))}</th></tr></thead>'
+            f'<th>{escape(_("Artist"))}</th><th class="len">{escape(_("Length"))}</th></tr></thead>'
             f'<tbody>{"".join(track_rows)}</tbody></table>'
         )
         disc += 1
