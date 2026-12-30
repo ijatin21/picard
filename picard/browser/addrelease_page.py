@@ -237,7 +237,12 @@ table.tracks td.len {{
 .page-actions {{
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 1rem;
   margin: 1.4rem 0;
+}}
+.page-actions .hint {{
+  margin: 0;
 }}
 .submit-btn {{
   padding: 0.6rem 1.3rem;
@@ -251,6 +256,10 @@ table.tracks td.len {{
 }}
 .submit-btn:hover {{
   background: {colors.ok_hover};
+}}
+.submit-btn:disabled {{
+  opacity: 0.5;
+  cursor: not-allowed;
 }}
 </style>
 </head>
@@ -270,10 +279,12 @@ table.tracks td.len {{
   </section>
 
   <div class="page-actions">
-    <button type="submit" form="mb-submit-form" class="submit-btn">{submit_label}</button>
+    <noscript><span class="hint">{noscript_hint}</span></noscript>
+    <span id="dirty_hint" class="hint" hidden>{dirty_hint}</span>
+    <button type="submit" id="submit_btn" form="mb-submit-form" class="submit-btn" autocomplete="off">{submit_label}</button>
   </div>
 
-  <form id="seeding-options-form" action="/add" method="get">
+  <form id="seeding-options-form" action="/add" method="get" autocomplete="off">
     <input type="hidden" name="token" value="{token}">
     <section class="panel">
       <h2>{options_heading}</h2>
@@ -315,8 +326,24 @@ table.tracks td.len {{
 </main>
 <script>
 (function () {{
+  var optionsForm = document.getElementById('seeding-options-form');
+  var submitBtn = document.getElementById('submit_btn');
+  var dirtyHint = document.getElementById('dirty_hint');
   var joinMode = document.getElementById('join_mode');
   var joinInput = document.getElementById('join_phrase');
+  // The submission is built from the options of the last rendering, so it must
+  // not be possible to submit after changing a control until the page is updated.
+  var markDirty = function () {{
+    submitBtn.disabled = true;
+    dirtyHint.hidden = false;
+  }};
+  optionsForm.addEventListener('input', markDirty);
+  optionsForm.addEventListener('change', markDirty);
+  if (joinInput) {{
+    joinInput.addEventListener('change', function () {{
+      optionsForm.submit();
+    }});
+  }}
   if (joinMode && joinInput) {{
     var sync = function () {{
       joinInput.disabled = joinMode.value !== 'custom';
@@ -592,6 +619,8 @@ def render_review_page(
         join_phrase_hint=escape(_("Used only when Custom is selected.")),
         date_tag_field=date_tag_field,
         update_label=escape(_("Update preview")),
+        dirty_hint=escape(_("Options changed. Update the preview before submitting.")),
+        noscript_hint=escape(_("After changing the options, click Update preview before submitting.")),
         reset_url=escape(f'/add?{reset_query}'),
         reset_label=escape(_("Reset defaults")),
         submit_label=escape(submit_label),

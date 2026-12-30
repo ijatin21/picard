@@ -928,7 +928,7 @@ class ReviewPageTest(PicardTestCase):
         html = serve_form(token)
 
         self.assertNotIn('document.forms[0].submit()', html)
-        self.assertIn('<form id="seeding-options-form" action="/add" method="get">', html)
+        self.assertIn('<form id="seeding-options-form" action="/add" method="get" autocomplete="off">', html)
         self.assertIn(f'<input type="hidden" name="token" value="{escape(token)}">', html)
         self.assertIn(
             f'href="/add?token={escape(token)}&amp;split_artists=1&amp;artist_tag=auto&amp;join_mode=credit&amp;date_tag=auto"',
@@ -945,7 +945,9 @@ class ReviewPageTest(PicardTestCase):
         # The phrase input is greyed out by script, never disabled server-side
         self.assertIn("joinInput.disabled = joinMode.value !== 'custom'", html)
         self.assertNotIn('name="join_phrase" value="" disabled', html)
-        self.assertIn('<button type="submit" form="mb-submit-form" class="submit-btn">', html)
+        self.assertIn(
+            '<button type="submit" id="submit_btn" form="mb-submit-form" class="submit-btn" autocomplete="off">', html
+        )
         self.assertLess(html.index('class="panel"'), html.index('id="seeding-options-form"'))
         # The submit button sits between the preview and the options form
         self.assertLess(html.index('class="submit-btn"'), html.index('id="seeding-options-form"'))
@@ -1021,6 +1023,29 @@ class ReviewPageTest(PicardTestCase):
         token = _generate_token({'cluster': hash(cluster)})
         serve_form(token, options=SeedingOptions(date_tag='date'))
         self.assertIn('<option value="date" selected>', serve_form(token))
+
+    def test_review_page_cannot_submit_options_that_are_not_previewed(self):
+        cluster = self._make_cluster()
+        token = _generate_token({'cluster': hash(cluster)})
+        html = serve_form(token)
+
+        # The submission is built from the options of the last rendering: any change
+        # disables the submit button, and a changed join phrase reloads the page
+        self.assertIn("optionsForm.addEventListener('input', markDirty)", html)
+        self.assertIn("optionsForm.addEventListener('change', markDirty)", html)
+        self.assertIn("joinInput.addEventListener('change', function () {", html)
+        self.assertIn('submitBtn.disabled = true', html)
+        self.assertIn('<span id="dirty_hint" class="hint" hidden>', html)
+        self.assertIn('Options changed. Update the preview before submitting.', html)
+        # Without JavaScript the user is told to update the preview, and the
+        # browser must not restore a stale state of the controls
+        self.assertIn(
+            '<noscript><span class="hint">After changing the options, click Update preview before submitting.</span></noscript>',
+            html,
+        )
+        self.assertNotIn(
+            '<button type="submit" id="submit_btn" form="mb-submit-form" class="submit-btn" disabled', html
+        )
 
     def test_review_page_does_not_send_a_referrer(self):
         # The page URL contains the token, which must not be sent to MusicBrainz
